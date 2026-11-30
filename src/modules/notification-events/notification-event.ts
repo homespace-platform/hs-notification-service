@@ -21,12 +21,21 @@ const priorities: Record<string, NotificationPriority> = {
   AGREEMENT_REVIEW_READY: 'HIGH', AGREEMENT_SIGNING_TURN: 'HIGH', AGREEMENT_SIGNATURE_NEEDS_REVIEW: 'HIGH', CONTRACT_AWAITING_SIGNATURE: 'HIGH',
   SETTLEMENT_RESPONSE_NEEDED: 'HIGH', SETTLEMENT_RESPONSE_OVERDUE: 'HIGH', TERMINATION_REVIEW_REQUESTED: 'HIGH',
   RENTAL_DEFAULT_NOTICE_ISSUED: 'HIGH', KYC_RETRY_REQUIRED: 'HIGH',
+  PRICE_NEGOTIATION_SUBMITTED: 'HIGH', PRICE_NEGOTIATION_ACCEPTED: 'HIGH',
 };
 
 const rental = (title: string, body: string) =>
   ['RENTAL_REQUEST', title, body, 'requestId'] as const;
 
+const negotiation = (title: string, body: string) =>
+  ['PRICE_NEGOTIATION', title, body, 'negotiationId'] as const;
+
 const templates = {
+  PRICE_NEGOTIATION_SUBMITTED: negotiation('Có đề xuất giá thuê mới', 'Một người thuê đã đề xuất mức giá thuê thấp hơn cho tin đăng của bạn. Vui lòng mở đề xuất để xem và phản hồi.'),
+  PRICE_NEGOTIATION_ACCEPTED: negotiation('Đề xuất giá thuê đã được chấp nhận', 'Chủ nhà đã chấp nhận đề xuất giá thuê của bạn. Giá của tin đăng nay theo mức giá bạn đề xuất. Bạn có thể gửi yêu cầu thuê ngay.'),
+  PRICE_NEGOTIATION_REJECTED: negotiation('Đề xuất giá thuê bị từ chối', 'Chủ nhà đã từ chối đề xuất giá thuê của bạn. Mở đề xuất để xem lý do.'),
+  PRICE_NEGOTIATION_AUTO_REJECTED: negotiation('Đề xuất giá thuê không được chọn', 'Chủ nhà đã chấp nhận một đề xuất khác cho cùng tin đăng nên đề xuất của bạn đã bị từ chối. Mở đề xuất để xem lý do.'),
+  PRICE_NEGOTIATION_EXPIRED: negotiation('Đề xuất giá thuê đã hết hiệu lực', 'Đề xuất giá thuê đã hết hiệu lực vì chưa được chủ nhà phản hồi kịp thời hoặc tin đăng không còn nhận đề xuất giá.'),
   RENTAL_REQUEST_SUBMITTED: rental('Yêu cầu thuê đã được gửi', 'Một yêu cầu thuê đã được gửi.'),
   RENTAL_REQUEST_ACCEPTED: rental('Yêu cầu thuê đã được chấp nhận', 'Yêu cầu thuê đã được chấp nhận. Vui lòng mở yêu cầu để xem bước tiếp theo.'),
   RENTAL_REQUEST_REJECTED: rental('Yêu cầu thuê bị từ chối', 'Yêu cầu thuê đã bị từ chối.'),
@@ -796,8 +805,8 @@ export function parseNotificationEvent(
             (Object.hasOwn(event.data, 'listingTitle') && !optionalTitle(event.data.listingTitle)) ||
             (Object.hasOwn(event.data, 'appointmentDate') && !bookingDate(event.data.appointmentDate)) ||
             (Object.hasOwn(event.data, 'startTime') && !bookingTime(event.data.startTime))
-          : idKey === 'requestId'
-          ? keys.some((key) => !['requestId', 'recipientSide', 'listingTitle'].includes(key)) ||
+          : idKey === 'requestId' || idKey === 'negotiationId'
+          ? keys.some((key) => ![idKey, 'recipientSide', 'listingTitle'].includes(key)) ||
             (event.data.recipientSide !== 'OWNER' && event.data.recipientSide !== 'RENTER') ||
             (Object.hasOwn(event.data, 'listingTitle') && !optionalTitle(event.data.listingTitle))
           : keys.length !== 1)
@@ -1001,8 +1010,9 @@ function renderBase(
     : undefined;
   const title: string = statusCopy?.[0] ?? baseTitle;
   const body: string = statusCopy?.[1] ?? baseBody;
-  const side = idKey === 'bookingId' || idKey === 'requestId' ? event.data.recipientSide : undefined;
-  const bookingPath = idKey === 'requestId'
+  const side = idKey === 'bookingId' || idKey === 'requestId' || idKey === 'negotiationId' ? event.data.recipientSide : undefined;
+  // Proposals are listed inside the rental-request pages, so negotiations share those routes.
+  const bookingPath = idKey === 'requestId' || idKey === 'negotiationId'
     ? side === 'OWNER' ? '/dashboard/rental-requests' : '/dashboard/rental-requests/my-requests'
     : side === 'OWNER'
       ? '/dashboard/viewing-schedules'
@@ -1014,7 +1024,7 @@ function renderBase(
           ? `Lịch: ${event.data.appointmentDate.slice(8, 10)}/${event.data.appointmentDate.slice(5, 7)}/${event.data.appointmentDate.slice(0, 4)} lúc ${event.data.startTime}.`
           : '',
       ].filter(Boolean).join(' ')
-    : (idKey === 'listingId' || idKey === 'requestId') && event.data.listingTitle?.trim()
+    : (idKey === 'listingId' || idKey === 'requestId' || idKey === 'negotiationId') && event.data.listingTitle?.trim()
       ? `Tin: ${event.data.listingTitle.trim()}.`
       : '';
   return {
@@ -1033,7 +1043,9 @@ function renderBase(
       : idKey === 'orderId'
         ? `/dashboard/membership/return?orderId=${encodeURIComponent(event.data.orderId)}`
       : bookingPath
-        ? idKey === 'requestId'
+        ? idKey === 'negotiationId'
+          ? `${bookingPath}?negotiationId=${encodeURIComponent(event.data.negotiationId)}`
+        : idKey === 'requestId'
           ? `${bookingPath}?requestId=${encodeURIComponent(event.data.requestId)}`
           : `${bookingPath}?appointmentId=${encodeURIComponent(event.data.bookingId)}`
         : '/notifications',
