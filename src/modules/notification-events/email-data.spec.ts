@@ -7,6 +7,22 @@ const encode = (eventType: string, data: Record<string, unknown>) =>
 const parse = (eventType: string, data: Record<string, unknown>) => parseNotificationEvent(encode(eventType, data));
 
 describe('additive email data on notification events', () => {
+  it.each([
+    ['CASH', 'Tiền mặt'],
+    ['BANK_TRANSFER', 'Chuyển khoản'],
+  ])('preserves the receipt attachment reference with %s handover data', (paymentMethod, label) => {
+    for (const type of ['PAYMENT_RECEIPT_CONFIRMED', 'PAYMENT_RECEIPT_AUTO_CONFIRMED']) {
+      const event = parse(type, {
+        paymentId: 'p1', paymentMethod, amount: 1500000, receiptId: 'r1', receiptNumber: 'HS-HT-20261214-TEST',
+      });
+      const item = renderNotification(event, 'u1');
+      expect(item.title).toContain(label);
+      expect(item.metadata).toMatchObject({
+        paymentId: 'p1', amount: '1500000', receiptId: 'r1', receiptNumber: 'HS-HT-20261214-TEST',
+      });
+    }
+  });
+
   it('keeps allow-listed extras on the notification metadata', () => {
     const event = parse('PAYMENT_RECEIPT_CONFIRMED', {
       paymentId: 'p1', receiptId: 'r1', receiptNumber: 'BN-1', amount: '1500000', period: '11/2026', legacy: false,

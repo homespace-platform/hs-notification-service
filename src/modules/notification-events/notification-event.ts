@@ -264,6 +264,7 @@ const handoverEvents = new Set([
   'PAYMENT_TRANSFER_REPORTED', 'PAYMENT_RECEIPT_REJECTED', 'PAYMENT_RECEIPT_CONFIRMED',
   'PAYMENT_RECEIPT_AUTO_CONFIRM_SOON', 'PAYMENT_REFUND_AUTO_CONFIRM_SOON', 'PAYMENT_RECEIPT_AUTO_CONFIRMED',
 ]);
+const confirmationWarning = 'Hãy kiểm tra số tiền thực nhận và xác nhận hoặc từ chối. Khi hết hạn, nếu bạn chưa phản hồi, chứng từ vẫn hợp lệ và khoản này không có khiếu nại liên quan, hệ thống sẽ tự xác nhận thay bạn. Nếu HomeSpace đã kết luận khiếu nại về lần báo này, bạn phải phản hồi thủ công.';
 // Copy is neutral to payer/payee (refunds reverse direction) and carries no amount, bank, name, reason or file.
 // A reported transfer, a routed dispute or a created request never implies a confirmed receipt or a payable window.
 const paymentTemplates = {
@@ -274,7 +275,7 @@ const paymentTemplates = {
   ],
   PAYMENT_RECEIPT_AUTO_CONFIRM_SOON: [
     'Sắp tự động xác nhận đã nhận tiền',
-    'Bạn chưa phản hồi về khoản thanh toán đã được báo. Hãy kiểm tra số tiền thực nhận và xác nhận hoặc từ chối. Nếu hết hạn mà không có phản hồi, chứng từ vẫn hợp lệ và không có khiếu nại liên quan, hệ thống sẽ tự xác nhận thay bạn.',
+    confirmationWarning,
   ],
   PAYMENT_RECEIPT_AUTO_CONFIRMED: [
     'Hệ thống đã xác nhận thay bạn',
@@ -282,7 +283,7 @@ const paymentTemplates = {
   ],
   PAYMENT_REFUND_AUTO_CONFIRM_SOON: [
     'Sắp tự động xác nhận hoàn tiền',
-    'Chủ nhà đã báo hoàn tiền cho bạn. Hãy kiểm tra số tiền thực nhận và xác nhận hoặc từ chối. Nếu hết hạn mà không có phản hồi, chứng từ vẫn hợp lệ và không có khiếu nại liên quan, hệ thống sẽ tự xác nhận thay bạn.',
+    `Chủ nhà đã báo hoàn tiền cho bạn. ${confirmationWarning}`,
   ],
   PAYMENT_REQUEST_CREATED: [
     'Có khoản thanh toán mới',
@@ -509,8 +510,8 @@ const complaintTemplates = {
   COMPLAINT_ESCALATED: ['Khiếu nại đã chuyển HomeSpace', 'Hồ sơ khiếu nại cần HomeSpace hỗ trợ xem xét. Vui lòng mở hồ sơ để kiểm tra trạng thái hiện tại.'],
   COMPLAINT_ASSIGNED: ['HomeSpace đã tiếp nhận khiếu nại', 'Hồ sơ khiếu nại đã được tiếp nhận để xem xét. Vui lòng theo dõi trao đổi trong hồ sơ.'],
   COMPLAINT_INFO_REQUESTED: ['Cần bổ sung thông tin khiếu nại', 'HomeSpace yêu cầu bổ sung thông tin. Vui lòng mở hồ sơ để xem yêu cầu và thời hạn hiện tại.'],
-  COMPLAINT_DECIDED: ['HomeSpace đã kết luận lần đầu', 'HomeSpace đã ghi kết luận lần đầu. Hai bên có thể tiếp tục trao đổi, đóng hồ sơ hoặc yêu cầu xem xét lần cuối.'],
-  COMPLAINT_FINAL_DECISION: ['HomeSpace đã kết luận lần cuối', 'HomeSpace đã kết luận lần thứ hai và đóng hồ sơ. Bạn có thể mở lại lịch sử để xem kết luận.'],
+  COMPLAINT_DECIDED: ['HomeSpace đã kết luận lần đầu', 'Hai bên có thể tiếp tục trao đổi, đóng hồ sơ hoặc yêu cầu xem xét lần cuối. Nếu khoản thanh toán bị khiếu nại vẫn chờ xác nhận sau khi đóng hồ sơ, bên nhận cần kiểm tra và xác nhận hoặc từ chối.'],
+  COMPLAINT_FINAL_DECISION: ['HomeSpace đã có kết luận cuối cùng', 'HomeSpace đã đóng hồ sơ. Hãy mở lịch sử để xem kết luận. Nếu khoản thanh toán bị khiếu nại vẫn chờ xác nhận, bên nhận cần kiểm tra và xác nhận hoặc từ chối.'],
   COMPLAINT_CLOSED: ['Hồ sơ khiếu nại đã đóng', 'Hồ sơ khiếu nại đã được đóng. Lịch sử trao đổi và chứng cứ vẫn được giữ để tra cứu.'],
   COMPLAINT_REOPENED: ['Hồ sơ khiếu nại được mở lại', 'Hồ sơ khiếu nại được mở lại để tiếp tục trao đổi. Vui lòng mở hồ sơ để xem.'],
   COMPLAINT_WITHDRAWN: ['Hồ sơ khiếu nại đã được rút', 'Hồ sơ khiếu nại đã được rút. Lịch sử vẫn được giữ để tra cứu.'],

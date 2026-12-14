@@ -94,7 +94,11 @@ describe('payment and refund notification acceptance', () => {
     expect(reported.body).toMatch(/có thể được tự xác nhận sau cảnh báo/);
     expect(reported.body).not.toMatch(/chuyển khoản|kiểm tra tài khoản/);
     expect(reported.body).toMatch(/chưa phải xác nhận đã nhận tiền/);
-    expect(renderNotification(parse(event('PAYMENT_RECEIPT_AUTO_CONFIRM_SOON')), 'stored-party').body).toMatch(/hệ thống sẽ tự xác nhận thay bạn/);
+    for (const type of ['PAYMENT_RECEIPT_AUTO_CONFIRM_SOON', 'PAYMENT_REFUND_AUTO_CONFIRM_SOON']) {
+      const warning = renderNotification(parse(event(type)), 'stored-party');
+      expect(warning.body).toContain('hệ thống sẽ tự xác nhận thay bạn');
+      expect(warning.body).toContain('đã kết luận khiếu nại về lần báo này, bạn phải phản hồi thủ công');
+    }
   });
 
   it('keeps each real outcome, deduplicates replay, and scopes feed and mutations to the recipient', async () => {

@@ -32,6 +32,9 @@ describe('notification coverage completion contract',()=>{
     const complaint=(type:string)=>renderNotification(parse(event(type,{caseId:'case-1',rentalRequestId:'rental-1',audience:'PARTY'})),'persisted-recipient');
     expect(complaint('COMPLAINT_DECIDED').body).toContain('tiếp tục');
     expect(complaint('COMPLAINT_FINAL_DECISION').body).toContain('đóng hồ sơ');
+    expect(complaint('COMPLAINT_FINAL_DECISION').body).not.toMatch(/lần (thứ )?(hai|2)/);
+    for (const type of ['COMPLAINT_DECIDED','COMPLAINT_FINAL_DECISION'])
+      expect(complaint(type).body).toContain('bên nhận cần kiểm tra và xác nhận hoặc từ chối');
     expect(renderNotification(parse(event('TERMINATION_APPROVED',{contractId:'lease-1'})),'persisted-recipient').body).toContain('sau khi');
   });
   it('rejects invented recipient roles and components',()=>{
