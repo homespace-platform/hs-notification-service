@@ -33,6 +33,13 @@ const DEFS: Record<string, Def> = {
   AMENDMENT_APPLIED: { group: 'amendment', tone: 'primary', badge: 'Phụ lục đã áp dụng' },
   LEASE_RENEWAL_WINDOW_OPENED: RESPOND('renewal', 'primary', 'Thời gian gia hạn'),
   RENEWAL_REQUESTED: RESPOND('renewal', 'warning', 'Cần phản hồi'),
+  LEASE_INACTIVITY_WARNING: RESPOND('termination', 'warning', 'Sắp tạm dừng hóa đơn'),
+  LEASE_MANAGEMENT_PAUSED: { group: 'termination', tone: 'warning', badge: 'Tạm dừng hóa đơn' },
+  LEASE_MANAGEMENT_REQUEST: RESPOND('termination', 'warning', 'Cần phản hồi'),
+  LEASE_MANAGEMENT_REMINDER: RESPOND('termination', 'warning', 'Chờ phản hồi'),
+  LEASE_MANAGEMENT_UPDATED: { group: 'termination', tone: 'primary', badge: 'Đã cập nhật' },
+  LEASE_DECISION_READY: { group: 'termination', tone: 'primary', badge: 'Đã có kết luận' },
+  LEASE_DECISION_CONTINUED: { group: 'termination', tone: 'primary', badge: 'Tiếp tục hợp đồng' },
   TERMINATION_RESPONSE_NEEDED: RESPOND('termination', 'warning', 'Cần phản hồi'),
   TERMINATION_NOTICE_ISSUED: RESPOND('termination', 'danger', 'Thông báo chấm dứt'),
   TERMINATION_REVIEW_REQUESTED: RESPOND('termination', 'warning', 'Cần phản hồi'),
@@ -49,12 +56,11 @@ const DEFS: Record<string, Def> = {
   BRANCH_DAILY_DIGEST: { group: 'digest', tone: 'warning', badge: 'Việc cần chú ý' },
 };
 
-/** Fully-signed text adapts: only the lease email carries the bundle, the deposit one says it comes later. */
 function fullySignedNote(ctx: EmailContext): string[] {
-  // Core event data names `agreementKind`; the dispatcher gates the bundle on `agreementType`.
-  const kind = pick(ctx.data, ['agreementType', 'agreementKind']);
-  if (kind === 'LEASE') return ['Hợp đồng thuê và hợp đồng cọc đã ký được đính kèm trong email này.'];
-  if (kind === 'DEPOSIT') return ['Hợp đồng cọc đã ký xong. Bản PDF sẽ được gửi kèm khi hợp đồng thuê hoàn tất.'];
+  const kind = ctx.data.agreementKind ?? ctx.data.agreementType;
+  if (kind === 'DEPOSIT' && ctx.attachmentCount === 1) return ['Hợp đồng đặt cọc đã ký được đính kèm trong email này.'];
+  if (kind === 'LEASE' && ctx.attachmentCount === 1) return ['Hợp đồng thuê đã ký được đính kèm trong email này.'];
+  if (kind === 'LEASE' && ctx.attachmentCount === 2) return ['Hợp đồng thuê và hợp đồng cọc đã ký được đính kèm trong email này.'];
   return [];
 }
 
@@ -81,7 +87,7 @@ function makeSpec(def: Def): EmailSpec {
   const ctaLabel = def.group === 'complaint' ? 'Mở hồ sơ khiếu nại' : digest ? 'Xem việc cần chú ý' : 'Mở hợp đồng';
   return {
     policy: 'OPT_IN',
-    ...(def.group === 'fully-signed' ? { attachments: ['LEASE_BUNDLE' as const] } : {}),
+    ...(def.group === 'fully-signed' ? { attachments: ['SIGNED_AGREEMENT' as const] } : {}),
     render(ctx) {
       const detailRows = rows(def, ctx);
       return {

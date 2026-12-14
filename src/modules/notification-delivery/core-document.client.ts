@@ -28,11 +28,10 @@ export class DocumentFetchError extends Error {
   }
 }
 
-const SEGMENT: Record<AttachmentKind, { path: string; idKey: string }> = {
+const SEGMENT: Record<Exclude<AttachmentKind, 'SIGNED_AGREEMENT'>, { path: string; idKey: string }> = {
   RENTAL_RECEIPT: { path: 'rental-receipts', idKey: 'receiptId' },
   MEMBERSHIP_RECEIPT: { path: 'membership-receipts', idKey: 'orderId' },
   OVERPAYMENT_RECEIPT: { path: 'overpayment-receipts', idKey: 'overpaymentId' },
-  LEASE_BUNDLE: { path: 'lease-bundles', idKey: 'contractId' },
 };
 
 /** What to ask Core for: `skip` = nothing is expected for this event, `missing` = expected but the event carries no id. */
@@ -40,10 +39,20 @@ export function documentTarget(
   kind: AttachmentKind,
   data: Readonly<Record<string, unknown>>,
 ): { path: string; id: string } | 'skip' | 'missing' {
-  // Core event data names it `agreementKind`; `agreementType` is accepted too.
-  if (kind === 'LEASE_BUNDLE' && (data.agreementType ?? data.agreementKind) !== 'LEASE') return 'skip';
-  const { path, idKey } = SEGMENT[kind];
-  const id = data[idKey];
+  let path: string;
+  let id: unknown;
+  if (kind === 'SIGNED_AGREEMENT') {
+    const agreement = data.agreementKind ?? data.agreementType;
+    if (agreement !== 'LEASE' && agreement !== 'DEPOSIT') return 'skip';
+    // Legacy jobs may use the aliases alone. Never fetch a different document on conflicting identities.
+    if ((data.agreementType != null && data.agreementType !== agreement) ||
+        (data.agreementId != null && data.contractId != null && data.agreementId !== data.contractId)) return 'missing';
+    path = agreement === 'DEPOSIT' ? 'deposit-agreements' : 'lease-bundles';
+    id = data.agreementId ?? data.contractId;
+  } else {
+    path = SEGMENT[kind].path;
+    id = data[SEGMENT[kind].idKey];
+  }
   return typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(id) ? { path, id } : 'missing';
 }
 
@@ -95,6 +104,8 @@ export class CoreDocumentClient extends DocumentClient {
     const valid =
       Array.isArray(files) &&
       files.length > 0 &&
+      (path !== 'deposit-agreements' || files.length === 1) &&
+      (path !== 'lease-bundles' || files.length <= 2) &&
       files.every((f) => typeof f?.fileName === 'string' && f.fileName.trim() && typeof f?.contentBase64 === 'string' && f.contentBase64);
     if (!valid) {
       this.logger.warn(`Document ${path} unavailable: unusable response`);

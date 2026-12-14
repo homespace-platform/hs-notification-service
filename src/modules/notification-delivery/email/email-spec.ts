@@ -14,7 +14,7 @@ export type AttachmentKind =
   | 'RENTAL_RECEIPT' // payment receipt of a rental payment request
   | 'MEMBERSHIP_RECEIPT' // membership purchase receipt (by orderId)
   | 'OVERPAYMENT_RECEIPT' // membership overpayment receipt (by overpaymentId)
-  | 'LEASE_BUNDLE'; // signed lease PDF + signed deposit agreement PDF of the same rental, sent together
+  | 'SIGNED_AGREEMENT'; // deposit PDF or the lease and its associated deposit, if any
 
 /** Data the dispatcher gives a template: the persisted in-app notification plus allow-listed event data. */
 export interface EmailContext {
@@ -28,6 +28,8 @@ export interface EmailContext {
   /** Event `data` as stored on the notification (ids, amounts, dates, labels). Never contains secrets. */
   data: Readonly<Record<string, unknown>>;
   occurredAt: Date;
+  /** Number of files actually going to the provider, after all validation and limits. */
+  attachmentCount?: number;
   /** Notification priority (LOW/NORMAL/HIGH/URGENT); only the system broadcast uses it so far. */
   priority?: string;
 }

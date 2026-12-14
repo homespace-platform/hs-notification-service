@@ -2,6 +2,7 @@ import { EurekaDiscoveryService } from '../../infrastructure/discovery/eureka-di
 import { ConfigService } from '@nestjs/config';
 import { jest } from '@jest/globals';
 import type { NotificationRecord } from '../notification/domain/notification.model';
+import { parseNotificationEvent, renderNotification } from '../notification-events/notification-event';
 import {
   ATTACHMENT_NOTE,
   ATTACHMENT_WAIT_MS,
@@ -162,7 +163,7 @@ describe('email registry', () => {
   it('finds specs by event type; unknown and never-email types have none', () => {
     expect(emailSpecFor('PLATFORM_ANNOUNCEMENT')?.policy).toBe('OPT_IN');
     expect(emailSpecFor('PAYMENT_RECEIPT_CONFIRMED')).toMatchObject({ policy: 'ALWAYS', attachments: ['RENTAL_RECEIPT'] });
-    expect(emailSpecFor('AGREEMENT_FULLY_SIGNED')?.attachments).toEqual(['LEASE_BUNDLE']);
+    expect(emailSpecFor('AGREEMENT_FULLY_SIGNED')?.attachments).toEqual(['SIGNED_AGREEMENT']);
     expect(emailSpecFor('CHAT_MESSAGE_RECEIVED')).toBeUndefined();
     expect(emailSpecFor('INVOICE_AMOUNT_UPDATED')).toBeUndefined();
     expect(emailSpecFor('toString')).toBeUndefined();
@@ -305,13 +306,14 @@ describe('EmailDeliveryService', () => {
       await t.tick();
       expect(t.documents.fetch).toHaveBeenCalledWith('rental-receipts', 'rc1', 'a');
       expect(t.sent[0].attachments).toEqual([{ filename: 'bien-nhan.pdf', content: 'UERG' }]);
+      expect(t.sent[0].text).toContain('Biên nhận PDF được đính kèm');
       expect(t.sent[0].text).not.toContain(ATTACHMENT_NOTE);
     });
 
     it.each([
       ['MEMBERSHIP_ACTIVATED', 'PAYMENT', { orderId: 'o1' }, 'membership-receipts', 'o1'],
       ['MEMBERSHIP_OVERPAYMENT_RECEIVED', 'PAYMENT', { orderId: 'o1', overpaymentId: 'op1' }, 'overpayment-receipts', 'op1'],
-      ['AGREEMENT_FULLY_SIGNED', 'CONTRACT', { agreementId: 'ag1', agreementKind: 'LEASE', contractId: 'c1' }, 'lease-bundles', 'c1'],
+      ['AGREEMENT_FULLY_SIGNED', 'CONTRACT', { agreementType: 'LEASE', contractId: 'c1' }, 'lease-bundles', 'c1'],
     ] as const)('%s maps to its Core document kind', async (type, category, data, path, id) => {
       const t = setup();
       await t.service.enqueue(t.record('u', { category, type, metadata: data }));
@@ -320,9 +322,9 @@ describe('EmailDeliveryService', () => {
       expect(t.sent[0].attachments).toHaveLength(1);
     });
 
-    it('does not ask for a lease bundle when the agreement is a deposit', async () => {
+    it.each(['AMENDMENT', 'RENEWAL', 'EARLY_EXIT'])('skips the attachment for %s', async agreementKind => {
       const t = setup();
-      await t.service.enqueue(t.record('u', { category: 'CONTRACT', type: 'AGREEMENT_FULLY_SIGNED', metadata: { agreementId: 'ag1', agreementKind: 'DEPOSIT', contractId: 'c1' } }));
+      await t.service.enqueue(t.record('u', { category: 'CONTRACT', type: 'AGREEMENT_FULLY_SIGNED', metadata: { agreementId: 'ag1', agreementKind } }));
       await t.tick();
       expect(t.documents.fetch).not.toHaveBeenCalled();
       expect(t.sent[0].attachments).toBeUndefined();
@@ -341,6 +343,8 @@ describe('EmailDeliveryService', () => {
       expect(t.sent[0].attachments).toBeUndefined();
       expect(t.sent[0].text).toContain(ATTACHMENT_NOTE);
       expect(t.sent[0].html).toContain(ATTACHMENT_NOTE);
+      expect(t.sent[0].html).not.toContain('Biên nhận PDF được đính kèm');
+      expect(t.sent[0].text).not.toContain('Biên nhận PDF được đính kèm');
       expect(t.documents.fetch.mock.calls.length).toBeGreaterThan(3);
       expect(ATTACHMENT_WAIT_MS).toBe(30 * 60_000);
     });
@@ -405,6 +409,79 @@ describe('CoreDocumentClient', () => {
     } as unknown as EurekaDiscoveryService);
   const respond = (status: number, body: unknown = {}) =>
     (globalThis.fetch = jest.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify(body), { status })));
+
+  const deposit = { fileName: 'DC-20261214-F123ABCD_da_ky_hai_ben.pdf', contentBase64: 'Y29j' };
+  const lease = { fileName: 'HD-20261214-A1B2C3_da_ky_hai_ben.pdf', contentBase64: 'dGh1ZQ==' };
+  async function signed(data: Record<string, string | undefined>, optedIn = true) {
+    const t = setup();
+    t.documents.fetch.mockImplementation((...args) => client().fetch(...args));
+    const event = parseNotificationEvent(Buffer.from(JSON.stringify({
+      eventId: 'signed-1', eventType: 'AGREEMENT_FULLY_SIGNED', occurredAt: '2026-12-01T09:00:00.000Z',
+      recipients: ['tenant'], version: 1, data,
+    })));
+    t.outbox.toggles.set('tenant:CONTRACT', optedIn);
+    const recipient = event.recipients[0];
+    const record = t.record(recipient, renderNotification(event, recipient));
+    await t.service.enqueue(record);
+    await t.service.enqueue(record);
+    return t;
+  }
+
+  it.each([
+    { data: { agreementKind: 'DEPOSIT', agreementId: 'd1' }, path: 'deposit-agreements/d1', files: [deposit], note: 'Hợp đồng đặt cọc' },
+    { data: { agreementKind: 'LEASE', agreementId: 'c1', contractId: 'c1' }, path: 'lease-bundles/c1', files: [lease, deposit], note: 'Hợp đồng thuê và hợp đồng cọc' },
+    { data: { agreementKind: 'LEASE', agreementId: 'c2' }, path: 'lease-bundles/c2', files: [lease], note: 'Hợp đồng thuê' },
+  ])('sends exactly the signed PDFs for $path after Kafka parsing', async ({ data, path, files, note }) => {
+    const request = respond(200, { code: 1000, result: { files } });
+    const t = await signed(data);
+    await t.tick();
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request.mock.calls[0][0]).toBe(`http://10.0.0.5:8081/internal/documents/${path}?recipientId=tenant`);
+    expect(t.sent).toHaveLength(1);
+    expect(t.sent[0].to).toBe('tenant@example.com');
+    expect(t.sent[0].attachments).toEqual(files.map(f => ({ filename: f.fileName, content: f.contentBase64 })));
+    expect(t.sent[0].text).toContain(`${note} đã ký được đính kèm`);
+    expect(t.sent[0].html).toContain(`${note} đã ký được đính kèm`);
+    expect(t.sent[0].text).not.toContain(ATTACHMENT_NOTE);
+  });
+
+  it('waits for both lease documents on 409 and sends one email on recovery', async () => {
+    respond(409);
+    const t = await signed({ agreementKind: 'LEASE', agreementId: 'c1' });
+    await t.tick();
+    expect(t.sent).toHaveLength(0);
+    respond(200, { result: { files: [lease, deposit] } });
+    await t.tick(30_000);
+    expect(t.sent).toHaveLength(1);
+    expect(t.sent[0].attachments).toHaveLength(2);
+  });
+
+  it.each([
+    { agreementKind: 'DEPOSIT', agreementId: 'd1', contractId: 'c1' },
+    { agreementKind: 'LEASE', agreementId: 'c1', agreementType: 'DEPOSIT' },
+  ])('does not fetch a conflicting agreement identity', async data => {
+    const t = await signed(data);
+    await t.tick();
+    expect(t.documents.fetch).not.toHaveBeenCalled();
+    expect(t.sent[0].attachments).toBeUndefined();
+    expect(t.sent[0].text).toContain(ATTACHMENT_NOTE);
+  });
+
+  it('honors the contract email opt-out before accessing PDFs', async () => {
+    const t = await signed({ agreementKind: 'DEPOSIT', agreementId: 'd1' }, false);
+    await t.tick();
+    expect(t.documents.fetch).not.toHaveBeenCalled();
+    expect(t.sent).toHaveLength(0);
+  });
+
+  it.each([403, 422, 200])('sends no file on denied, invalid or excessive deposit documents (HTTP %s)', async status => {
+    respond(status, { result: { files: [lease, deposit] } });
+    const t = await signed({ agreementKind: 'DEPOSIT', agreementId: 'd1' });
+    await t.tick();
+    expect(t.sent[0].attachments).toBeUndefined();
+    expect(t.sent[0].text).toContain(ATTACHMENT_NOTE);
+    expect(t.sent[0].html).not.toContain('đã ký được đính kèm');
+  });
 
   it('calls the internal document API with the secret and recipientId and maps files', async () => {
     const fetchMock = respond(200, { code: 1000, result: { files: [{ fileName: 'a.pdf', contentType: 'application/pdf', contentBase64: 'UERG', sizeBytes: 3 }] } });

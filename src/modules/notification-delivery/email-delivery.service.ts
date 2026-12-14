@@ -190,7 +190,7 @@ export class EmailDeliveryService implements OnModuleInit, OnModuleDestroy {
     if (wait > 0) await this.sleep(wait);
     this.lastSendAt = this.now();
     try {
-      const mail = spec.render(this.context(job));
+      const mail = spec.render({ ...this.context(job), attachmentCount: attachments.length });
       const id = await this.provider.sendEmail({
         to: address,
         ...mail,

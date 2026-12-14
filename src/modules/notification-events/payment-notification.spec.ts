@@ -1,6 +1,7 @@
 import { jest } from '@jest/globals';
 import { ConfigService } from '@nestjs/config';
 import { parseNotificationEvent, renderNotification } from './notification-event';
+import { paymentEmails } from '../notification-delivery/email/templates/payment';
 import { NotificationEventsConsumer } from './notification-events.consumer';
 import { NotificationService } from '../notification/application/notification.service';
 import { InMemoryNotificationRepository, InMemoryPreferenceRepository } from '../notification/testing/in-memory-notification.repository';
@@ -8,7 +9,7 @@ import { NotificationRealtimeService } from '../notification-realtime/notificati
 
 const types = [
   'PAYMENT_REQUEST_CREATED', 'PAYMENT_TRANSFER_REPORTED', 'PAYMENT_RECEIPT_CONFIRMED', 'PAYMENT_RECEIPT_REJECTED',
-  'PAYMENT_DISPUTE_OPENED', 'PAYMENT_DISPUTE_EVIDENCE_ADDED', 'PAYMENT_DISPUTE_PROPOSED',
+  'PAYMENT_CASH_RECEIPT_NEEDED', 'PAYMENT_DISPUTE_OPENED', 'PAYMENT_DISPUTE_EVIDENCE_ADDED', 'PAYMENT_DISPUTE_PROPOSED',
   'PAYMENT_DISPUTE_PROPOSAL_DECLINED', 'PAYMENT_DISPUTE_ESCALATED', 'PAYMENT_DISPUTE_REVIEW_TRANSFER', 'PAYMENT_DISPUTE_REOPENED',
 ];
 const paymentId = 'cb856b21-5fbf-4d33-b7f7-fd54d5ce7867';
@@ -20,6 +21,29 @@ const encode = (value: unknown) => Buffer.from(JSON.stringify(value));
 const parse = (value: unknown) => parseNotificationEvent(encode(value));
 
 describe('payment and refund notification acceptance', () => {
+  it.each([['CASH', 'Tiền mặt'], ['BANK_TRANSFER', 'Chuyển khoản']])('renders %s in notifications and emails', (paymentMethod, label) => {
+    for (const type of ['PAYMENT_TRANSFER_REPORTED', 'PAYMENT_RECEIPT_REJECTED', 'PAYMENT_RECEIPT_CONFIRMED',
+      'PAYMENT_RECEIPT_AUTO_CONFIRM_SOON', 'PAYMENT_REFUND_AUTO_CONFIRM_SOON', 'PAYMENT_RECEIPT_AUTO_CONFIRMED']) {
+      const confirmed = type.endsWith('_CONFIRMED');
+      const data = { paymentId, paymentMethod, amount: 1500000, ...(confirmed ? { receiptId: 'r1', receiptNumber: 'BN-1' } : {}) };
+      const item = renderNotification(parse(event(type, { data })), 'stored-party');
+      expect(item.title).toContain(label);
+      expect(item.body).not.toMatch(paymentMethod === 'CASH' ? /chuyển khoản/i : /tiền mặt/i);
+      const mail = paymentEmails[type].render({ eventType: type, title: item.title, body: item.body,
+        actionUrl: '', baseUrl: 'https://homespace.id.vn', data: item.metadata ?? {}, occurredAt: new Date() });
+      expect(mail.text).toContain(label);
+      expect(mail.html).toContain(label);
+      if (confirmed) expect(item.metadata).toMatchObject({ receiptId: 'r1', receiptNumber: 'BN-1' });
+      expect(paymentEmails[type].attachments).toEqual(confirmed ? ['RENTAL_RECEIPT'] : undefined);
+    }
+  });
+
+  it('does not guess a method or accept arbitrary text or a method before payment', () => {
+    expect(renderNotification(parse(event('PAYMENT_RECEIPT_CONFIRMED')), 'stored-party').title).not.toMatch(/tiền mặt|chuyển khoản/i);
+    expect(() => parse(event('PAYMENT_RECEIPT_CONFIRMED', { data: { paymentId, paymentMethod: 'PRIVATE' } }))).toThrow();
+    expect(() => parse(event('PAYMENT_REQUEST_CREATED', { data: { paymentId, paymentMethod: 'CASH' } }))).toThrow();
+  });
+
   it.each(types)('%s has only payment identity and a fixed common route', type => {
     const rendered = renderNotification(parse(event(type)), 'stored-party');
     expect(rendered).toMatchObject({ type, category: 'PAYMENT', priority: expect.stringMatching(/^(NORMAL|HIGH|URGENT)$/), recipientId: 'stored-party',
@@ -64,9 +88,11 @@ describe('payment and refund notification acceptance', () => {
     expect(renderNotification(parse(event('PAYMENT_REQUEST_CREATED')), 'stored-party').body).not.toMatch(/ngay|còn \d|trước ngày/);
   });
 
-  it('tells the receiver that silence ends in a system confirmation, without promising it as already done', () => {
+  it('distinguishes eligible reports from cash without evidence and keeps receipt wording neutral', () => {
     const reported = renderNotification(parse(event('PAYMENT_TRANSFER_REPORTED')), 'stored-party');
-    expect(reported.body).toMatch(/hệ thống sẽ xác nhận thay bạn/);
+    expect(reported.body).toMatch(/Tiền mặt không có chứng từ cần bạn xác nhận/);
+    expect(reported.body).toMatch(/có thể được tự xác nhận sau cảnh báo/);
+    expect(reported.body).not.toMatch(/chuyển khoản|kiểm tra tài khoản/);
     expect(reported.body).toMatch(/chưa phải xác nhận đã nhận tiền/);
     expect(renderNotification(parse(event('PAYMENT_RECEIPT_AUTO_CONFIRM_SOON')), 'stored-party').body).toMatch(/hệ thống sẽ tự xác nhận thay bạn/);
   });

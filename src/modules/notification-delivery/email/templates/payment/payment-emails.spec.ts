@@ -27,8 +27,9 @@ const EXPECTED: Record<string, AttachmentKind> = {
 describe('payment emails', () => {
   const types = Object.keys(paymentEmails);
 
-  it('covers exactly the 24 payment-category events marked "Có"', () => {
-    expect(types).toHaveLength(24);
+  it('covers payment emails including the manual cash reminder', () => {
+    expect(types).toHaveLength(25);
+    expect(types).toContain('PAYMENT_CASH_RECEIPT_NEEDED');
     for (const t of ['INVOICE_AMOUNT_UPDATED', 'INVOICE_METER_REMINDER', 'INVOICE_DRAFT_READY', 'INVOICE_OVERDUE_ACTION_ACKNOWLEDGED'])
       expect(types).not.toContain(t);
   });

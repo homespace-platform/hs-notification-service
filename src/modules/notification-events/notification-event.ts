@@ -259,22 +259,30 @@ const ACCOUNT_ACTION_PATH = '/settings/account-security';
 const isAccountType = (value: string): value is keyof typeof accountTemplates =>
   Object.hasOwn(accountTemplates, value);
 
-// Payment/refund events (Phase 3): data is exactly {paymentId}, one persisted party per envelope.
+// Only handover events carry a method. Older producers send paymentId alone.
+const handoverEvents = new Set([
+  'PAYMENT_TRANSFER_REPORTED', 'PAYMENT_RECEIPT_REJECTED', 'PAYMENT_RECEIPT_CONFIRMED',
+  'PAYMENT_RECEIPT_AUTO_CONFIRM_SOON', 'PAYMENT_REFUND_AUTO_CONFIRM_SOON', 'PAYMENT_RECEIPT_AUTO_CONFIRMED',
+]);
 // Copy is neutral to payer/payee (refunds reverse direction) and carries no amount, bank, name, reason or file.
 // A reported transfer, a routed dispute or a created request never implies a confirmed receipt or a payable window.
 const paymentTemplates = {
   PAYMENT_DUE_SOON: ['Sắp đến hạn thanh toán', 'Một nghĩa vụ thanh toán sắp đến hạn. Vui lòng mở hồ sơ để kiểm tra trạng thái và các bước hiện có.'],
+  PAYMENT_CASH_RECEIPT_NEEDED: [
+    'Cần phản hồi khoản tiền mặt',
+    'Bên trả đã báo giao tiền mặt nhưng chưa kèm bằng chứng. Hãy xác nhận nếu đã nhận đủ hoặc phản hồi nếu chưa nhận. HomeSpace sẽ không tự xác nhận khoản này.',
+  ],
   PAYMENT_RECEIPT_AUTO_CONFIRM_SOON: [
     'Sắp tự động xác nhận đã nhận tiền',
-    'Bạn chưa xác nhận hoặc từ chối khoản chuyển khoản đã được báo. Nếu bạn không xác nhận hoặc từ chối theo hạn xử lý của khoản này (và không có khiếu nại đang mở), hệ thống sẽ tự xác nhận thay bạn là đã nhận tiền. Vui lòng kiểm tra tài khoản và xác nhận hoặc từ chối ngay.',
+    'Bạn chưa phản hồi về khoản thanh toán đã được báo. Hãy kiểm tra số tiền thực nhận và xác nhận hoặc từ chối. Nếu hết hạn mà không có phản hồi, chứng từ vẫn hợp lệ và không có khiếu nại liên quan, hệ thống sẽ tự xác nhận thay bạn.',
   ],
   PAYMENT_RECEIPT_AUTO_CONFIRMED: [
     'Hệ thống đã xác nhận thay bạn',
-    'Bạn không xác nhận khoản chuyển khoản đã được báo trước hạn nên hệ thống đã xác nhận thay bạn là đã nhận tiền. Nếu tiền chưa về tài khoản, bạn có thể mở khiếu nại kèm bằng chứng.',
+    'Hệ thống đã xác nhận khoản thanh toán thay bạn do quá hạn phản hồi. Nếu chưa nhận đủ tiền, bạn có thể mở khiếu nại kèm bằng chứng.',
   ],
   PAYMENT_REFUND_AUTO_CONFIRM_SOON: [
     'Sắp tự động xác nhận hoàn tiền',
-    'Chủ nhà đã báo chuyển khoản hoàn tiền cho bạn. Nếu bạn không phản hồi theo hạn xử lý của khoản này (và không có khiếu nại đang mở), hệ thống sẽ tự xác nhận là đã nhận tiền. Vui lòng kiểm tra tài khoản và xác nhận hoặc từ chối.',
+    'Chủ nhà đã báo hoàn tiền cho bạn. Hãy kiểm tra số tiền thực nhận và xác nhận hoặc từ chối. Nếu hết hạn mà không có phản hồi, chứng từ vẫn hợp lệ và không có khiếu nại liên quan, hệ thống sẽ tự xác nhận thay bạn.',
   ],
   PAYMENT_REQUEST_CREATED: [
     'Có khoản thanh toán mới',
@@ -285,16 +293,16 @@ const paymentTemplates = {
     'Một nghĩa vụ thanh toán đã qua thời hạn. Vui lòng mở khoản thanh toán để đối soát và xem trạng thái hiện tại.',
   ],
   PAYMENT_TRANSFER_REPORTED: [
-    'Có khoản chuyển tiền cần xác nhận',
-    'Bên chuyển đã báo đã chuyển một khoản thanh toán. Đây chưa phải xác nhận đã nhận tiền; vui lòng kiểm tra tài khoản của bạn rồi xác nhận hoặc từ chối trong danh sách thanh toán. Nếu bạn không xác nhận hoặc từ chối trước hạn, hệ thống sẽ xác nhận thay bạn là đã nhận tiền.',
+    'Có khoản thanh toán cần xác nhận',
+    'Bên trả đã báo thanh toán. Đây chưa phải xác nhận đã nhận tiền. Hãy kiểm tra và xác nhận hoặc từ chối trước hạn. Khoản có chứng từ hợp lệ và không có khiếu nại liên quan có thể được tự xác nhận sau cảnh báo. Tiền mặt không có chứng từ cần bạn xác nhận.',
   ],
   PAYMENT_RECEIPT_CONFIRMED: [
-    'Khoản thanh toán đã được xác nhận nhận tiền',
-    'Khoản thanh toán của bạn đã được xác nhận là đã nhận. Vui lòng mở danh sách thanh toán để xem chi tiết.',
+    'Đã xác nhận thanh toán',
+    'HomeSpace đã ghi nhận khoản thanh toán của bạn. Mở chi tiết thanh toán để xem biên nhận.',
   ],
   PAYMENT_RECEIPT_REJECTED: [
-    'Bên nhận từ chối xác nhận khoản chuyển',
-    'Bên nhận đã từ chối xác nhận khoản chuyển của bạn. Vui lòng mở danh sách thanh toán để xem chi tiết và bước tiếp theo.',
+    'Bên nhận từ chối xác nhận khoản thanh toán',
+    'Bên nhận đã từ chối xác nhận khoản thanh toán của bạn. Vui lòng mở danh sách thanh toán để xem chi tiết và bước tiếp theo.',
   ],
   PAYMENT_DISPUTE_OPENED: [
     'Khoản thanh toán có yêu cầu đối soát',
@@ -317,12 +325,12 @@ const paymentTemplates = {
     'Hồ sơ đối soát khoản thanh toán đã được chuyển cho quản trị viên xử lý. Vui lòng theo dõi trong danh sách thanh toán.',
   ],
   PAYMENT_DISPUTE_REVIEW_TRANSFER: [
-    'Đối soát: kiểm tra lại khoản chuyển',
-    'Hồ sơ đối soát đã đưa khoản thanh toán về bước kiểm tra chứng từ chuyển tiền. Đây chưa phải xác nhận đã nhận tiền; bên nhận cần xác nhận hoặc từ chối.',
+    'Kiểm tra lại khoản thanh toán',
+    'Hồ sơ đối soát đã đưa khoản thanh toán về bước kiểm tra. Đây chưa phải xác nhận đã nhận tiền. Bên nhận cần xác nhận hoặc từ chối.',
   ],
   PAYMENT_DISPUTE_REOPENED: [
-    'Đối soát: mở lại báo chuyển tiền',
-    'Hồ sơ đối soát đã mở lại bước báo chuyển tiền cho khoản thanh toán. Khoản này chưa được xác nhận đã nhận; vui lòng mở danh sách thanh toán để xem hạn và bước tiếp theo.',
+    'Đã mở lại bước báo thanh toán',
+    'Khoản này chưa được xác nhận đã nhận tiền. Vui lòng mở danh sách thanh toán để xem hạn và bước tiếp theo.',
   ],
 } as const;
 const isPaymentType = (value: string): value is keyof typeof paymentTemplates =>
@@ -348,7 +356,7 @@ const invoiceTemplates = {
   ],
   INVOICE_AMOUNT_UPDATED: [
     'Số tiền hóa đơn đã được cập nhật',
-    'Số tiền của một hóa đơn tháng đã được cập nhật. Vui lòng mở hóa đơn để kiểm tra trước khi chuyển khoản.',
+    'Số tiền của một hóa đơn tháng đã được cập nhật. Vui lòng mở hóa đơn để kiểm tra trước khi thanh toán.',
   ],
   INVOICE_EXTENSION_REQUESTED: [
     'Có yêu cầu gia hạn thanh toán hóa đơn',
@@ -460,6 +468,13 @@ const terminationTemplates = {
   TERMINATION_REVIEW_APPROVED: ['Phương án thay thế đã được chấp thuận', 'Chủ nhà đã chấp thuận phương án thay thế và rút quyết định chấm dứt. Kiểm tra hóa đơn để xem nghĩa vụ hiện tại.'],
   TERMINATION_NOTICE_CANCELLED: ['Quyết định đơn phương đã được rút', 'Quyết định đơn phương chấm dứt đã được rút. Vui lòng mở hồ sơ để xem trạng thái hiện tại.'],
   TERMINATION_ENDED: ['Hợp đồng thuê đã chấm dứt', 'Hợp đồng thuê đã chuyển sang trạng thái chấm dứt. Việc trả nhà, công nợ và quyết toán cần kiểm tra riêng trong hồ sơ.'],
+  LEASE_INACTIVITY_WARNING: ['Xác nhận tiếp tục quản lý', 'Hai kỳ chưa ghi nhận hoạt động. Trong 7 ngày, hãy vào hợp đồng và chọn tiếp tục để tránh tạm dừng hóa đơn.'],
+  LEASE_MANAGEMENT_PAUSED: ['Đã tạm dừng hóa đơn', 'Hợp đồng, tiền cọc và số dư được giữ nguyên. Hai bên có thể yêu cầu bật lại từ kỳ tiếp theo.'],
+  LEASE_MANAGEMENT_REMINDER: ['Đề nghị quản lý hóa đơn đang chờ', 'Hai bên còn 48 giờ để phản hồi trước khi hồ sơ được đưa vào danh sách hỗ trợ. Cách quản lý hiện tại vẫn được giữ nguyên.'],
+  LEASE_MANAGEMENT_REQUEST: ['Đề nghị thay đổi quản lý hóa đơn', 'Vui lòng vào hợp đồng để xem và phản hồi đề nghị của bên còn lại.'],
+  LEASE_MANAGEMENT_UPDATED: ['Đã cập nhật lựa chọn quản lý', 'Mở hợp đồng để xem phương án và thời điểm áp dụng.'],
+  LEASE_DECISION_READY: ['Đã có kết luận khiếu nại', 'Bên được trao quyền có 7 ngày để chọn tiếp tục hoặc chấm dứt trong hợp đồng. Nếu không chọn, hợp đồng tiếp tục theo thời hạn hiện tại.'],
+  LEASE_DECISION_CONTINUED: ['Tiếp tục hợp đồng', 'Đã hết 7 ngày lựa chọn sau kết luận khiếu nại. Hợp đồng tiếp tục theo thời hạn hiện tại. Tiền cọc không thay đổi do hết hạn lựa chọn.'],
   LEASE_EXPIRED: ['Thời hạn thuê đã kết thúc', 'Hợp đồng thuê đã hết thời hạn. Vui lòng mở hồ sơ để kiểm tra việc trả nhà và quyết toán.'],
 } as const;
 const isTerminationType = (value: string): value is keyof typeof terminationTemplates =>
@@ -726,11 +741,12 @@ export function parseNotificationEvent(
       if (event.recipients.length !== 1 || Object.keys(event.data).length !== 0)
         throw new InvalidNotificationEvent();
     } else if (isPaymentType(event.eventType)) {
-      // Exactly one persisted payer/payee and only the payment id. The established identifier rule is kept
-      // (Core payment IDs are 36-char UUIDs and fit); it is URL-safe and the route still encodes it.
+      const keys = Object.keys(event.data).sort().join(',');
+      const withMethod = keys === 'paymentId,paymentMethod' && handoverEvents.has(event.eventType)
+        && (event.data.paymentMethod === 'CASH' || event.data.paymentMethod === 'BANK_TRANSFER');
       if (
         event.recipients.length !== 1 ||
-        Object.keys(event.data).sort().join(',') !== 'paymentId' ||
+        (keys !== 'paymentId' && !withMethod) ||
         !identifier(event.data.paymentId)
       )
         throw new InvalidNotificationEvent();
@@ -942,11 +958,15 @@ function renderBase(
   }
   if (isPaymentType(event.eventType)) {
     const [title, body] = paymentTemplates[event.eventType];
+    const method = event.data.paymentMethod;
+    const label = method === 'CASH' ? 'Tiền mặt' : method === 'BANK_TRANSFER' ? 'Chuyển khoản' : undefined;
     return {
       ...common,
       category: 'PAYMENT',
-      title,
-      body,
+      title: label ? `${title} · ${label}` : title,
+      body: event.eventType === 'PAYMENT_TRANSFER_REPORTED' && method === 'BANK_TRANSFER'
+        ? 'Bên trả đã báo chuyển khoản. Hãy kiểm tra tài khoản và xác nhận hoặc từ chối trước hạn. Khoản có chứng từ hợp lệ và không có khiếu nại liên quan có thể được tự xác nhận sau cảnh báo.'
+        : body,
       actionPath: `/dashboard/payments?paymentId=${encodeURIComponent(event.data.paymentId)}`,
       metadata: { paymentId: event.data.paymentId },
     };

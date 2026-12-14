@@ -92,12 +92,16 @@ Mặc định: Thanh toán = chứng từ **LUÔN GỬI**, còn lại BẬT (t�
 | Thanh toán thành công / tự xác nhận (`PAYMENT_RECEIPT_CONFIRMED`, `PAYMENT_RECEIPT_AUTO_CONFIRMED`) | Biên nhận thuê `RENTAL_RECEIPT` |
 | Kích hoạt gói (`MEMBERSHIP_ACTIVATED`) | `MEMBERSHIP_RECEIPT` |
 | Trả thừa (`MEMBERSHIP_OVERPAYMENT_RECEIVED`) | `OVERPAYMENT_RECEIPT` (event phải mang `overpaymentId`) |
-| HĐ cọc ký xong | **Không đính kèm** |
-| **HĐ thuê ký xong** | `LEASE_BUNDLE`: **PDF HĐ thuê + PDF HĐ cọc** (nếu có cọc) trong **cùng một email** |
+| HĐ cọc ký xong | Một PDF hợp đồng cọc đã ký |
+| HĐ thuê ký xong | PDF hợp đồng thuê và hợp đồng cọc đã ký trong cùng một email. Hồ sơ miễn cọc chỉ có bản thuê. |
+
+Tên tệp đính kèm lấy từ `fileName` của PDF đã ký, giống khi tải trên HomeSpace. Nếu hồ sơ cũ thiếu tên tệp, Core dùng `<số hợp đồng>.pdf`.
+
+Hai bên nhận email riêng theo tùy chọn email Hợp đồng. Với `AGREEMENT_FULLY_SIGNED`, Notification lấy tài liệu theo `agreementKind` và `agreementId`. Core phải hỗ trợ `deposit-agreements` trước khi Notification yêu cầu bản cọc riêng. Các email đã gửi không được phát lại khi nâng cấp.
 
 ### API nội bộ Core (chỉ notification gọi, `/internal/**` + `X-Internal-Secret`, tìm Core qua Eureka)
-`GET /internal/documents/{kind}/{id}?recipientId=<userId>` với `kind` ∈ `rental-receipts`, `membership-receipts` (id = orderId), `overpayment-receipts` (id = overpaymentId), `lease-bundles` (id = lease contractId).
-- 200 `{ files: [{ fileName, contentType: "application/pdf", contentBase64, sizeBytes }] }`
+`GET /internal/documents/{kind}/{id}?recipientId=<userId>` với `kind` ∈ `rental-receipts`, `membership-receipts` (id = orderId), `overpayment-receipts` (id = overpaymentId), `deposit-agreements` (id HĐ cọc), `lease-bundles` (id HĐ thuê).
+- 200 `{ result: { files: [{ fileName, contentType: "application/pdf", contentBase64, sizeBytes }] } }`
 - 409 `NOT_READY` (PDF chưa tạo xong → notification thử lại), 404 không có, 403 `recipientId` không phải bên liên quan, 422 file lệch hash/blockchain (→ gửi email không đính kèm, kèm link).
 - Core kiểm tra người nhận là chủ biên nhận / một bên hợp đồng; HĐ dùng đúng kiểm tra toàn vẹn của endpoint tải PDF hiện có (biến thể hệ thống, không cần user đăng nhập).
 

@@ -23,9 +23,11 @@ The exact v1 envelope contains `eventId`, `eventType`, `version: 1`, `occurredAt
 | NEWS_PUBLISHED                                                 | newsId, slug (only keys)       | NEWS        |
 | ACCOUNT_ROLE_CHANGED, ACCOUNT_DISABLED, ACCOUNT_ENABLED        | none: `data` must be exactly `{}` | ACCOUNT  |
 | MEMBERSHIP_ACTIVATED, MEMBERSHIP_PAYMENT_REVIEW                | orderId (only key)             | PAYMENT     |
-| PAYMENT_REQUEST_CREATED, PAYMENT_TRANSFER_REPORTED, PAYMENT_RECEIPT_CONFIRMED, PAYMENT_RECEIPT_REJECTED, PAYMENT_DISPUTE_OPENED, PAYMENT_DISPUTE_EVIDENCE_ADDED, PAYMENT_DISPUTE_PROPOSED, PAYMENT_DISPUTE_PROPOSAL_DECLINED, PAYMENT_DISPUTE_ESCALATED, PAYMENT_DISPUTE_REVIEW_TRANSFER, PAYMENT_DISPUTE_REOPENED | paymentId (only key), exactly one recipient | PAYMENT |
+| PAYMENT_REQUEST_CREATED, PAYMENT_DUE_SOON, PAYMENT_CASH_RECEIPT_NEEDED, PAYMENT_DISPUTE_OPENED, PAYMENT_DISPUTE_EVIDENCE_ADDED, PAYMENT_DISPUTE_PROPOSED, PAYMENT_DISPUTE_PROPOSAL_DECLINED, PAYMENT_DISPUTE_ESCALATED, PAYMENT_DISPUTE_REVIEW_TRANSFER, PAYMENT_DISPUTE_REOPENED | paymentId, exactly one recipient | PAYMENT |
+| PAYMENT_TRANSFER_REPORTED, PAYMENT_RECEIPT_CONFIRMED, PAYMENT_RECEIPT_REJECTED, PAYMENT_REFUND_AUTO_CONFIRM_SOON, PAYMENT_RECEIPT_AUTO_CONFIRM_SOON, PAYMENT_RECEIPT_AUTO_CONFIRMED | paymentId, optional paymentMethod (CASH or BANK_TRANSFER), exactly one recipient | PAYMENT |
+| LEASE_INACTIVITY_WARNING, LEASE_MANAGEMENT_PAUSED, LEASE_MANAGEMENT_REQUEST, LEASE_MANAGEMENT_REMINDER, LEASE_MANAGEMENT_UPDATED, LEASE_DECISION_READY, LEASE_DECISION_CONTINUED | contractId, exactly one recipient | CONTRACT |
 | INVOICE_DRAFT_READY, INVOICE_ISSUED, INVOICE_OVERDUE, INVOICE_AMOUNT_UPDATED, INVOICE_EXTENSION_REQUESTED, INVOICE_EXTENSION_APPROVED, INVOICE_EXTENSION_REJECTED, INVOICE_EXTENSION_EXPIRED, INVOICE_OVERDUE_ACTION_RECORDED, INVOICE_OVERDUE_ACTION_ACKNOWLEDGED, INVOICE_DEFERRED, INVOICE_ROLLED_OVER, INVOICE_OVERDUE_ACTION_REQUIRED | contractId, invoiceId (only keys), exactly one recipient | PAYMENT |
-| AGREEMENT_REVIEW_READY, AGREEMENT_SIGNING_TURN, AGREEMENT_FULLY_SIGNED, AGREEMENT_SIGNATURE_NEEDS_REVIEW | agreementId + agreementKind (only keys), exactly one recipient | CONTRACT |
+| AGREEMENT_REVIEW_READY, AGREEMENT_SIGNING_TURN, AGREEMENT_FULLY_SIGNED, AGREEMENT_SIGNATURE_NEEDS_REVIEW | agreementId + agreementKind, optional contractId for the signed lease, exactly one recipient | CONTRACT |
 | AMENDMENT_RESPONSE_NEEDED, AMENDMENT_DECIDED, AMENDMENT_WITHDRAWN, AMENDMENT_EXPIRED, AMENDMENT_APPLIED | contractId (only key), exactly one recipient | CONTRACT |
 | RENEWAL_REQUESTED, RENEWAL_APPROVED, RENEWAL_REJECTED, RENEWAL_EXPIRED | contractId (only key), exactly one recipient | CONTRACT |
 | TERMINATION_RESPONSE_NEEDED, TERMINATION_AGREED, TERMINATION_DECLINED, TERMINATION_WITHDRAWN, TERMINATION_NOTICE_ISSUED, TERMINATION_REVIEW_REQUESTED, TERMINATION_REVIEW_APPROVED, TERMINATION_NOTICE_CANCELLED, TERMINATION_ENDED, LEASE_EXPIRED | contractId (only key), exactly one recipient | CONTRACT |
@@ -128,18 +130,20 @@ Events: `MEMBERSHIP_ACTIVATED`, `MEMBERSHIP_PAYMENT_REVIEW`. Category `PAYMENT` 
 
 ## Payment and refund events
 
-Eleven new types, one table row above. Category `PAYMENT` (existing), priority `NORMAL`, v1 envelope unchanged. Preferences, schema, topics and config are unchanged. They are distinct from the legacy `PAYMENT_SUCCESSFUL`/`PAYMENT_FAILED`/`PAYMENT_OVERDUE` types, whose `{paymentId}` schema, existing recipient cardinality and `/notifications` route are unchanged, and from the membership `orderId` events and route. The consumer branches on the new event name, never on the `paymentId` key alone.
+Deploy Notification before Core. Older validators reject the additional method and new event types. The v1 envelope, legacy payment events and membership routes stay unchanged.
 
 - `recipients` must contain **exactly one** entry: the persisted payer or payee the notice is for. Refunds reverse the usual landlord/tenant direction, so the producer picks the recipient from the stored payer/payee, never from a role label.
-- `data` must be exactly `{ "paymentId": "<id>" }`. The standard identifier rule is kept (Core payment IDs are 36-character UUIDs and fit; it is URL-safe, and the route still applies `encodeURIComponent`). It is not tightened to UUID-only so that no previously valid identifier form is newly sent to the DLT. Any other key (amount, bank details, reason, file, names, recipient role, status, URL, path…) is rejected and goes to the DLT.
-- Metadata is exactly `{paymentId}`. The route is fixed by the service: `/dashboard/payments?paymentId=<encodeURIComponent(paymentId)>`. The web page resolves the payment from the viewer's own authorized payment list, so the notification never states or implies a payment result by itself.
+- The consumer requires `paymentId` and accepts `paymentMethod` only for the six handover events listed above. A missing method keeps legacy notices neutral. The method appears in the in-app title and email heading. Bank details, evidence, notes and other private fields are rejected.
+- Metadata contains `paymentId` and any validated email fields such as `amount`, `dueAt`, `receiptId` and `receiptNumber`. The route stays `/dashboard/payments?paymentId=<encodeURIComponent(paymentId)>`. Only confirmation events trigger the rental PDF email.
 - Copy is fixed Vietnamese and neutral to payer/payee. It carries no amount, bank detail, name, reason, file or deadline. Wording distinguishes: a reported transfer (`PAYMENT_TRANSFER_REPORTED`, "not yet confirmed received") from a confirmed receipt (`PAYMENT_RECEIPT_CONFIRMED`); a receipt rejection (`PAYMENT_RECEIPT_REJECTED`, the receiver declined to confirm) from a generic failure; and a dispute routed back to review (`PAYMENT_DISPUTE_REVIEW_TRANSFER`, "not a received-money confirmation") from a reopened transfer report (`PAYMENT_DISPUTE_REOPENED`). `PAYMENT_REQUEST_CREATED` does not say the payment is payable now or how much time remains, because a delayed first rent can already be overdue when created. Push stays the generic signal.
 
 | Event | Producer trigger (hs-core-api) | Recipient |
 | ----- | ------------------------------ | --------- |
 | PAYMENT_REQUEST_CREATED | positive delayed first-rent `INITIAL` row or Phase 6E obligation below actually inserted; waiver, zero amount or replay is silent | stored payer |
-| PAYMENT_TRANSFER_REPORTED | valid report (web or mobile upload) changes the payment to `TRANSFER_REPORTED` | stored payee |
-| PAYMENT_RECEIPT_CONFIRMED | valid payee confirmation changes the payment to `CONFIRMED` | stored payer |
+| PAYMENT_TRANSFER_REPORTED | bank transfer or cash reported, pending receipt | stored payee |
+| PAYMENT_CASH_RECEIPT_NEEDED | cash reported without proof, manual response overdue, no auto-confirmation | stored payee |
+| PAYMENT_RECEIPT_CONFIRMED | manual, direct or eligible automatic confirmation changes the payment to `CONFIRMED` | stored payer |
+| PAYMENT_RECEIPT_AUTO_CONFIRMED | eligible automatic confirmation after warning | stored payee |
 | PAYMENT_RECEIPT_REJECTED | valid payee rejection changes the payment to `REJECTED` | stored payer |
 | PAYMENT_DISPUTE_OPENED | valid party dispute changes the payment to `DISPUTED` | other stored party |
 | PAYMENT_DISPUTE_EVIDENCE_ADDED | a comment attaches a genuinely new evidence object | other stored party |
@@ -191,9 +195,10 @@ The separate move-in handover feature was removed. `MOVE_IN_HANDOVER_*` types an
 Four types: `AGREEMENT_REVIEW_READY`, `AGREEMENT_SIGNING_TURN`, `AGREEMENT_FULLY_SIGNED`, `AGREEMENT_SIGNATURE_NEEDS_REVIEW`. Category `CONTRACT`, priority `NORMAL`, v1 envelope unchanged; separate from legacy `CONTRACT_*`. No schema, preference, topic or config change.
 
 - `recipients` must contain **exactly one** entry; Core owns triggers and recipients. A two-party outcome is two envelopes with distinct `eventId`s.
-- `data` must be exactly `{ "agreementId", "agreementKind" }`; `agreementId` follows the standard identifier rule and is the exact signing-envelope id (the root id only for the root lease/deposit). Any other key (role, revision, amount, reason, failure code, date, PDF/URL, actor…) is rejected and goes to the DLT.
+- The signing identity requires `agreementId` and `agreementKind`. Core also sends `contractId` equal to `agreementId` for the fully signed lease. Keep PDF bytes, URLs and party details out of the event.
 - All four types accept the same closed `agreementKind` enum: `LEASE | DEPOSIT | AMENDMENT | RENEWAL | EARLY_EXIT`. `AGREEMENT_REVIEW_READY` includes AMENDMENT (Phase 6B), RENEWAL (Phase 6C) and EARLY_EXIT (Phase 6D) signing children; unknown or removed kinds (including `MOVE_IN`) are rejected. The exact child signing identity stays separate from root decision events.
-- Metadata is exactly `{agreementId, agreementKind}`. Route: `/dashboard/contracts/<encodeURIComponent(agreementId)>`.
+- Metadata retains both identity fields and any validated email fields. The contract link opens the signing tab or the end tab for early exit.
+- For `AGREEMENT_FULLY_SIGNED`, check each party separately. A deposit fetches `deposit-agreements/{agreementId}` for its signed PDF. A lease fetches `lease-bundles/{agreementId}` for both signed PDFs, or just the lease for a zero-deposit rental. A pending required deposit must delay delivery of the bundle. Core wraps the document array in `result.files`.
 - Copy is static, kind-neutral Vietnamese and always points to the current status: REVIEW_READY = a document was created and may need review (not a ready-PDF or signable guarantee); SIGNING_TURN = the other party completed their part (no digital-signature-verified claim, it also covers internal signing); FULLY_SIGNED = required signatures verified complete, not a claim that terms were applied; SIGNATURE_NEEDS_REVIEW = an async signature request could not complete and needs checking, open the status or contact support (no valid/invalid-signature assertion, no retry or block promise).
 
 Use `agreementId` as the Kafka key and a new immutable `eventId` per distinct outcome and recipient; publish from the same transaction as the state change.

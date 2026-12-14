@@ -93,7 +93,7 @@ describe('monthly invoice notification acceptance', () => {
     expect(body('INVOICE_DRAFT_READY')).toMatch(/kiểm tra/); expect(body('INVOICE_DRAFT_READY')).not.toMatch(/bản nháp|còn là/);
     expect(body('INVOICE_ISSUED')).toMatch(/trạng thái hiện tại/); expect(body('INVOICE_ISSUED')).not.toMatch(/thanh toán ngay|còn \d|thành công/);
     expect(body('INVOICE_OVERDUE')).not.toMatch(/chấm dứt|hủy hợp đồng/);
-    expect(body('INVOICE_AMOUNT_UPDATED')).toMatch(/kiểm tra trước khi chuyển khoản/);
+    expect(body('INVOICE_AMOUNT_UPDATED')).toMatch(/kiểm tra trước khi thanh toán/);
     for (const type of ['INVOICE_EXTENSION_REQUESTED', 'INVOICE_EXTENSION_APPROVED', 'INVOICE_EXTENSION_REJECTED', 'INVOICE_EXTENSION_EXPIRED'])
       expect(body(type)).not.toMatch(/\d|tự động chấp nhận/);
     expect(body('INVOICE_OVERDUE_ACTION_RECORDED')).not.toMatch(/chấm dứt|chấp nhận đề xuất/);

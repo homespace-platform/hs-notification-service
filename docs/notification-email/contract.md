@@ -1,5 +1,7 @@
 # Email cho module "Hợp đồng thuê & Đặt cọc" (kiểm tra lại 28/11, chỉ đọc code)
 
+> **Cập nhật 14/12/2026.** Khi hai bên ký đủ hợp đồng cọc, mỗi bên bật email Hợp đồng nhận một PDF cọc. Khi ký đủ hợp đồng thuê, mỗi bên nhận cả PDF thuê và PDF cọc trong một email. Hồ sơ miễn cọc chỉ có PDF thuê. Xem [quy tắc đính kèm hiện hành](../notification_email.md#đính-kèm). Các đề xuất API bên dưới là ghi chú khảo sát ngày 28/11.
+
 Ký hiệu: `CS` = `hs-core-api/hs-contract-service/src/main/java/com/hs/contract/`; `NE` = `hs-notification-service/src/modules/notification-events/notification-event.ts`; `ND` = `.../notification-delivery/`. Mọi event đi qua outbox `contract_notification_outbox` -> Kafka v1, data chỉ có id (không tên/ngày/tiền). Nội dung và CTA dựng ở `NE`. (giả định) = chưa kiểm chứng.
 
 ## Hiện trạng và thay đổi so với bản trước

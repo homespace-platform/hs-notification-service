@@ -16,14 +16,16 @@ const ctx = (over: Partial<EmailContext> = {}): EmailContext => ({
 const types = Object.keys(contractEmails);
 
 describe('contract emails', () => {
-  it('covers the "Có" events, all OPT_IN, only the fully-signed spec attaches LEASE_BUNDLE', () => {
-    expect(types).toHaveLength(23);
+  it('covers the "Có" events, all OPT_IN, only the fully-signed spec attaches SIGNED_AGREEMENT', () => {
+    expect(types).toHaveLength(30);
+    expect(types).toEqual(expect.arrayContaining(['LEASE_INACTIVITY_WARNING', 'LEASE_MANAGEMENT_PAUSED',
+      'LEASE_MANAGEMENT_REQUEST', 'LEASE_MANAGEMENT_REMINDER', 'LEASE_MANAGEMENT_UPDATED', 'LEASE_DECISION_READY', 'LEASE_DECISION_CONTINUED']));
     for (const t of ['AGREEMENT_FULLY_SIGNED', 'COMPLAINT_FINAL_DECISION', 'BRANCH_DAILY_DIGEST', 'LEASE_CLOSED'])
       expect(types).toContain(t);
     for (const t of ['CONTRACT_SIGNED', 'RENEWAL_APPROVED', 'AMENDMENT_DECIDED', 'COMPLAINT_CLOSED']) expect(types).not.toContain(t);
     for (const [t, s] of Object.entries(contractEmails)) {
       expect(s.policy).toBe('OPT_IN');
-      expect(s.attachments).toEqual(t === 'AGREEMENT_FULLY_SIGNED' ? ['LEASE_BUNDLE'] : undefined);
+      expect(s.attachments).toEqual(t === 'AGREEMENT_FULLY_SIGNED' ? ['SIGNED_AGREEMENT'] : undefined);
     }
   });
 
@@ -58,14 +60,17 @@ describe('contract emails', () => {
     expect(r('BRANCH_DAILY_DIGEST').html).toContain('mục Hệ thống');
   });
 
-  it('fully-signed text differs for lease and deposit', () => {
-    const send = (data: Record<string, unknown>) => contractEmails.AGREEMENT_FULLY_SIGNED.render(ctx({ data }));
-    const lease = send({ agreementType: 'LEASE' });
+  it('only announces the documents actually attached', () => {
+    const send = (data: Record<string, unknown>, attachmentCount = 0) =>
+      contractEmails.AGREEMENT_FULLY_SIGNED.render(ctx({ data, attachmentCount }));
+    const lease = send({ agreementType: 'LEASE' }, 2);
     expect(lease.text).toContain('Hợp đồng thuê và hợp đồng cọc đã ký được đính kèm trong email này.');
     expect(lease.html).not.toContain('Bản PDF sẽ được gửi kèm');
-    const deposit = send({ agreementKind: 'DEPOSIT' });
-    expect(deposit.text).toContain('Hợp đồng cọc đã ký xong. Bản PDF sẽ được gửi kèm khi hợp đồng thuê hoàn tất.');
-    expect(deposit.html).not.toContain('đính kèm trong email này');
+    const deposit = send({ agreementKind: 'DEPOSIT' }, 1);
+    expect(deposit.text).toContain('Hợp đồng đặt cọc đã ký được đính kèm trong email này.');
+    expect(deposit.html).not.toContain('Bản PDF sẽ được gửi kèm');
+    expect(send({ agreementKind: 'LEASE' }, 1).text).toContain('Hợp đồng thuê đã ký được đính kèm');
+    for (const kind of ['DEPOSIT', 'LEASE']) expect(send({ agreementKind: kind }).text).not.toContain('đính kèm');
     for (const other of [send({}), send({ agreementType: 'AMENDMENT' })]) expect(other.text).not.toMatch(/đính kèm|PDF/);
   });
 
