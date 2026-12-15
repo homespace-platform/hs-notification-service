@@ -1,6 +1,6 @@
 # Email module "Tài khoản & Bảo mật" (category ACCOUNT) - kiểm tra lại 28/11
 
-Chỉ đọc code. Đường dẫn tương đối `D:\Projects\homespace`. NS = hs-notification-service, CORE = hs-core-api (U = `hs-user-service/src/main/java/com/hs/user`, P = `hs-payment-service/src/main/java/com/hs/payment`).
+Chỉ đọc code. Đường dẫn tương đối `D:\Projects\homespace`. NS = hs-notification-service, CORE = hs-core-api (U = `hs-user-service/src/main/java/com/hs/user`, P = `hs-billing-service/src/main/java/com/hs/payment`).
 
 ## Kết luận nhanh
 - Core phát 6 eventType ACCOUNT (3 tài khoản + 3 KYC), consumer map đủ, KHÔNG có event chết, KHÔNG có event unmapped (DLT).

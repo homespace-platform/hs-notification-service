@@ -50,6 +50,10 @@ export class NotificationDocument {
   @Prop({ type: Date, default: null })
   readAt: Date | null;
 
+  // Embedded outbox. The storage acknowledgement is created atomically with the notification.
+  @Prop({ type: Date })
+  membershipAckDueAt?: Date;
+
   @Prop({ type: Date, default: null })
   deletedAt: Date | null;
 }
@@ -63,6 +67,10 @@ export const NotificationSchema =
 NotificationSchema.index(
   { recipientId: 1, sourceEventId: 1 },
   { unique: true, name: 'uniq_recipient_source_event' },
+);
+NotificationSchema.index(
+  { membershipAckDueAt: 1 },
+  { sparse: true, name: 'membership_ack_due' },
 );
 // Feed: keyset pagination (createdAt desc, _id desc) scoped to one recipient.
 NotificationSchema.index(

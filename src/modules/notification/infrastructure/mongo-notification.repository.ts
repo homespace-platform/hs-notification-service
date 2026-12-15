@@ -73,6 +73,9 @@ export class MongoNotificationRepository extends NotificationRepository implemen
     try {
       const created = await this.model.create({
         ...input,
+        ...((input.type === 'MEMBERSHIP_ACTIVATED' || input.type === 'MEMBERSHIP_OVERPAYMENT_RECEIVED')
+          && typeof input.metadata?.orderId === 'string'
+          ? { membershipAckDueAt: new Date() } : {}),
         actionPath: input.actionPath ?? null,
         metadata: input.metadata ?? null,
         createdAt: input.createdAt ?? new Date(),

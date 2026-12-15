@@ -1,4 +1,12 @@
-# Phase 2 — Membership notifications
+# Membership notifications
+
+Current flow and demo instructions are in the [membership Saga guide](../../../hs-payment-service/docs/MEMBERSHIP_PAYMENT_SAGA.md). The Phase 2 checklist below is historical. The old REVIEW event is accepted for replay only.
+
+- Core emits `MEMBERSHIP_ACTIVATED` or `MEMBERSHIP_OVERPAYMENT_RECEIVED`. The v1 payload includes order ID and amount, plus the overpayment ID for excess payments.
+- Notification creates the in-app record with a pending `membershipAckDueAt` in the same MongoDB write. The worker calls Core at `POST /internal/membership-notifications/stored` with the event, order and recipient IDs. A storage receipt is independent of email delivery and read status.
+- Verify Kafka replay, temporary loss of Core and duplicate receipts using `membership-receipt.worker.spec.ts`. Existing documents without a pending receipt are left alone.
+
+## Historical Phase 2 checklist
 
 Status: accepted by Codex 2026-11-14 after source review, focused unit/integration and cross-service verification. Risk L3: provider verification, monetary outcomes, concurrency, transaction and cross-service contract. No live SePay, chain RPC, wallet, Firebase or browser calls.
 
@@ -40,7 +48,7 @@ Root test-setup failures were diagnosed before retry: overlapping JPA repository
 Commands run from each repo, with exact disposable PostgreSQL URL asserted before the Maven integration run:
 
 ```text
-.\mvnw.cmd -o -pl hs-payment-service -am "-Dtest=MembershipNotificationPostgresTest,MembershipNotificationAcceptanceTest,MembershipCheckoutServiceTest,EthMembershipPaymentServiceTest" "-Dsurefire.failIfNoSpecifiedTests=false" test
+.\mvnw.cmd -o -pl hs-billing-service -am "-Dtest=MembershipNotificationPostgresTest,MembershipNotificationAcceptanceTest,MembershipCheckoutServiceTest,EthMembershipPaymentServiceTest" "-Dsurefire.failIfNoSpecifiedTests=false" test
 npm test -- --runInBand src/modules/notification-events/membership-notification.spec.ts src/modules/notification-events/account-notification.spec.ts
 npm test -- --runInBand src/modules/notification-events/notification-events.spec.ts src/modules/notification-events/listing-notification.spec.ts src/modules/notification-events/rental-request-notification.spec.ts
 npm run build

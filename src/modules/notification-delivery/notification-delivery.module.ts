@@ -26,6 +26,7 @@ import { CoreUserEmailDirectory, UserEmailDirectory } from './user-email.directo
 import { FirebasePushProvider } from './firebase-push.provider';
 import { NotificationDeliveryService } from './notification-delivery.service';
 import { DeliveryHealthController, SystemHealthViewGuard } from './delivery-health.controller';
+import { MembershipReceiptWorker } from './membership-receipt.worker';
 import { DeliveryHealthService } from './delivery-health.service';
 
 @Module({
@@ -46,6 +47,7 @@ import { DeliveryHealthService } from './delivery-health.service';
   ],
   controllers: [DeviceController, DeliveryHealthController],
   providers: [
+    MembershipReceiptWorker,
     DeliveryHealthService,
     SystemHealthViewGuard,
     NotificationDeliveryService,

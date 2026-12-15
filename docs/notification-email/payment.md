@@ -1,6 +1,6 @@
 # Email module "Thanh toán & Hóa đơn" - kiểm tra lại 28/11/2026 (chỉ audit, chưa code)
 
-CORE = hs-core-api, NS = hs-notification-service. `file:line` là bằng chứng; "(giả định)" = chưa kiểm chứng. PRS = `hs-payment-service/.../service/PaymentRequestService.java`, MBS/CLS = `hs-contract-service/.../service/MonthlyBillingService|ContractLifecycleService.java`, MPA = `hs-payment-service/.../membership/MembershipPaymentApplier.java`, NE = NS `notification-events/notification-event.ts`.
+CORE = hs-core-api, NS = hs-notification-service. `file:line` là bằng chứng; "(giả định)" = chưa kiểm chứng. PRS = `hs-billing-service/.../service/PaymentRequestService.java`, MBS/CLS = `hs-contract-service/.../service/MonthlyBillingService|ContractLifecycleService.java`, MPA = `hs-billing-service/.../membership/MembershipPaymentApplier.java`, NE = NS `notification-events/notification-event.ts`.
 Nền tảng đã kiểm: event chỉ mang ID (`{paymentId}` / `{contractId,invoiceId}` / `{orderId}` / `{}`); NS email vẫn chỉ SYSTEM, chưa có attachments (`email.provider.ts:8-15`, `email-outbox.ts:173-176`); CORE chỉ có `/internal/users` (`UserInternalController.java:21`), chưa có endpoint nội bộ nào lấy số tiền, hạn hay PDF.
 
 ## 1. Bảng đầy đủ (Core đang phát: 34 eventType; mọi event đều có mapping trong NE, 0 event bị DLT)
