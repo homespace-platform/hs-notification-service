@@ -72,7 +72,7 @@ All listing events are category `LISTING`, priority `NORMAL`, v1 envelope unchan
 | Admin manual expiry, scheduler actual expiry        | LISTING_EXPIRED          |
 | Admin sets pending review, hidden, violation, rented externally | LISTING_STATUS_CHANGED |
 
-Edit approval does not imply the listing is published, and edit rejection does not imply the whole listing was rejected. Expiry means the publication window ended, including while an edit is under review. Owner self-actions and generic rental/contract state changes do not publish listing events.
+Edit approval does not imply the listing is published, and edit rejection does not imply the whole listing was rejected. Expiry means the publication window ended, including while an edit is under review. Generic rental/contract state changes do not publish listing events. Owner self-actions are suppressed except for a violation lock. Only `LISTING_STATUS_CHANGED` with `VIOLATION` also queues an owner email when listing email is enabled.
 
 **Rollout order:** deploy and verify this consumer before `hs-core-api` publishes the new types or the optional `listingTitle`. Older strict consumers send unknown types and fields to the DLT. Use `listingId` as the Kafka key and a new immutable event ID per transition.
 

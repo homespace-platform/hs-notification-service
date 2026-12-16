@@ -538,7 +538,7 @@ const listingStatusCopy = {
   ],
   VIOLATION: [
     'Tin đăng bị đánh dấu vi phạm',
-    'Tin đăng của bạn đã bị đánh dấu vi phạm quy định. Vui lòng mở tin đăng để xem chi tiết.',
+    'Tin đăng của bạn đã bị khóa và không còn hiển thị công khai. Mở chi tiết tin đăng để xem lý do.',
   ],
   RENTED_EXTERNALLY: [
     'Tin đăng đã được ghi nhận đã cho thuê',

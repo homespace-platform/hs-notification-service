@@ -83,6 +83,7 @@ export class EmailDeliveryService implements OnModuleInit, OnModuleDestroy {
   async enqueue(n: NotificationRecord): Promise<void> {
     const spec = emailSpecFor(n.type);
     if (!spec || !this.provider.enabled || n.metadata?.legacy === true) return;
+    if (n.type === 'LISTING_STATUS_CHANGED' && n.metadata?.status !== 'VIOLATION') return;
     if (n.type.startsWith('COMPLAINT_') && n.metadata?.audience === 'ADMIN') return;
     // Complaint emails say "Hợp đồng", so they follow that toggle (their in-app category is RENTAL_REQUEST).
     const category = n.type.startsWith('COMPLAINT_') ? 'CONTRACT' : n.category;

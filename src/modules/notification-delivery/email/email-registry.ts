@@ -1,5 +1,6 @@
 import type { CategoryEmails, EmailSpec } from './email-spec';
 import { contractEmails } from './templates/contract';
+import { listingEmails } from './templates/listing';
 import { paymentEmails } from './templates/payment';
 import { renderSystemBroadcastEmail } from './templates/system';
 
@@ -14,7 +15,7 @@ const systemEmails: CategoryEmails = {
 /** Event types that never produce email even if a category registers them (fines grow daily). */
 const NEVER_EMAIL: ReadonlySet<string> = new Set(['INVOICE_AMOUNT_UPDATED']);
 
-const SPECS: CategoryEmails = { ...systemEmails, ...paymentEmails, ...contractEmails };
+const SPECS: CategoryEmails = { ...systemEmails, ...paymentEmails, ...contractEmails, ...listingEmails };
 
 /** The email spec of an event type, or undefined when that event never sends email. */
 export const emailSpecFor = (eventType: string): EmailSpec | undefined =>

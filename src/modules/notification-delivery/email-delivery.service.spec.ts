@@ -171,6 +171,32 @@ describe('email registry', () => {
 });
 
 describe('EmailDeliveryService', () => {
+  it('emails the listing owner once for a violation, respecting the listing toggle and other statuses', async () => {
+    const t = setup();
+    for (const status of ['PENDING_REVIEW', 'HIDDEN', 'RENTED_EXTERNALLY', 'VIOLATION']) {
+      for (const owner of ['owner', 'muted']) {
+        t.outbox.toggles.set(`${owner}:LISTING`, owner === 'owner');
+        const event = parseNotificationEvent(Buffer.from(JSON.stringify({
+          eventId: `decision-${status}-${owner}`, eventType: 'LISTING_STATUS_CHANGED', version: 1,
+          occurredAt: '2026-11-13T00:00:00.000Z', recipients: [owner],
+          data: { listingId: 'listing-1', listingTitle: 'Căn hộ A & B', status },
+        })));
+        const notice = t.record(owner, { ...renderNotification(event, owner), id: event.eventId });
+        await t.service.enqueue(notice);
+        await t.service.enqueue(notice);
+      }
+    }
+    expect(t.outbox.jobs.size).toBe(1);
+    await t.tick();
+    expect(t.sent).toHaveLength(1);
+    expect(t.sent[0]).toMatchObject({
+      to: 'owner@example.com', idempotencyKey: 'decision-VIOLATION-owner',
+      subject: '[HomeSpace] Tin đăng của bạn đã bị khóa do vi phạm',
+    });
+    expect(t.sent[0].text).toContain(`${BASE}/dashboard/properties/view?id=listing-1`);
+    expect(t.sent[0].html).toContain('Căn hộ A &amp; B');
+  });
+
   it('queues and sends only for opted-in users with an address; opted-out get none (SYSTEM broadcast unchanged)', async () => {
     const t = setup();
     const records = [t.user('in'), t.user('out', false), t.user('noaddr', true, null)];

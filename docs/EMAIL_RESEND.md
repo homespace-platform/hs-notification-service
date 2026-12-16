@@ -1,6 +1,6 @@
 # Gửi email qua Resend
 
-Giai đoạn 1: service đã có nền tảng gửi email (`EmailProvider.sendEmail` trong `notification-delivery`). Chưa có email nghiệp vụ nào.
+Service dùng `EmailProvider.sendEmail` trong `notification-delivery`. Các mẫu email hệ thống, thanh toán, hợp đồng và tin đăng được đăng ký trong `email/email-registry.ts`.
 
 ## Biến môi trường
 
@@ -33,11 +33,11 @@ Script đọc `.env` (hoặc biến môi trường) và in id Resend hoặc thô
 - Log chỉ ghi địa chỉ đã che (`a***@domain`), không ghi key hay nội dung.
 - Hạn mức gửi theo gói Resend: xem trang Pricing của Resend.
 
-## Chưa làm
+## Thông báo khóa tin đăng
 
-- Email nghiệp vụ khác (hóa đơn, hợp đồng, KYC, tin đăng...): chỉ mới có thông báo hệ thống (bước 1).
-- Tùy chọn Email cho các mục khác (vẫn "Sắp có").
-- Keycloak vẫn dùng SMTP riêng.
+- Core gửi `LISTING_STATUS_CHANGED` với `status=VIOLATION` cho chủ tin, kể cả khi Admin xử lý chính là chủ tin. Bác báo cáo không khóa tin và không gửi email này.
+- Email theo cài đặt **Tin đăng** trên Web và Mobile. Dịch vụ kiểm tra cài đặt khi tạo tác vụ và trước khi gửi. Tắt email vẫn nhận thông báo trong ứng dụng.
+- Nút **Xem lý do khóa tin** mở trang quản lý của chủ tin. Nội dung báo cáo, danh tính người báo và ghi chú kiểm duyệt không được đưa vào email.
 
 ## Bước 1: Email cho thông báo hệ thống
 
@@ -62,7 +62,8 @@ Mọi email dùng một layout duy nhất. Template là file Handlebars `.hbs` (
 layout/base.hbs        khung chung: logo (MAIL_APP_BASE_URL + /logo/homespace-horizontal-logo-removebg.png), ô nội dung, footer
 components/*.hbs       partial tự đăng ký: badge, heading, paragraph, details, detail-row, button, footer-note, footer
 system/broadcast.hbs   email "Thông báo hệ thống" + system/index.ts (tiêu đề email, hàm render)
-account/ listing/ appointment/ contract/ payment/ chat/ rental-request/ news/   chỉ có README.md (đúng 9 mục trong Cài đặt → Thông báo)
+listing/violation.hbs  email khóa tin vi phạm
+contract/ payment/     email hợp đồng và thanh toán
 ```
 
 Quy ước: bảng HTML, CSS inline, rộng tối đa 600px, mọi khối đặt màu tường minh để chế độ tối không làm mất chữ, nút CTA dạng bảng (Outlook giữ màu nền), màu chính `#2563eb`/`#163b70`, badge `primary` (thường) / `warning` (quan trọng) / `danger` (khẩn cấp). Handlebars chạy `strict: true` (thiếu biến thì lỗi), `{{x}}` luôn escape, chỉ ô `{{{content}}}` của layout là raw. Mỗi template được compile một lần khi khởi động (`template-engine.ts`); thiếu thư mục/file thì service không khởi động và báo rõ. File `.hbs` được copy vào `dist` qua `assets` trong `nest-cli.json`. Bản text thuần sinh từ cùng dữ liệu.

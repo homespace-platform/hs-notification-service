@@ -13,7 +13,7 @@ Cập nhật: 13/11/2026. Phạm vi: quyết định về tin đăng của admin
 
 ## 2. Ma trận người nhận và sự kiện
 
-Người nhận lấy từ `Listing.ownerId` đã lưu; không nhận recipient từ frontend. Các thao tác admin nếu actor chính là owner sẽ không tạo notification tự gửi. Người thao tác giữ toast CRUD sẵn có.
+Người nhận lấy từ `Listing.ownerId` đã lưu. Khi Admin cũng là chủ tin, chỉ quyết định khóa tin vi phạm tạo thông báo cho chính họ. Email khóa tin tuân theo cài đặt email nhóm Tin đăng.
 
 | Quyết định/thao tác | Event | Chi tiết và trường hợp loại trừ |
 |---|---|---|
