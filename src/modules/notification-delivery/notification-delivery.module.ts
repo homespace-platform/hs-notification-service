@@ -18,6 +18,7 @@ import {
   DeliverySchema,
 } from './delivery.schema';
 import { DeviceController } from './device.controller';
+import { OtpEmailController } from './otp-email.controller';
 import { EmailDeliveryService } from './email-delivery.service';
 import { EMAIL_DELIVERY_MODEL, EmailDeliverySchema, EmailOutbox, MongoEmailOutbox } from './email-outbox';
 import { CoreDocumentClient, DocumentClient } from './core-document.client';
@@ -45,7 +46,7 @@ import { DeliveryHealthService } from './delivery-health.service';
       },
     ]),
   ],
-  controllers: [DeviceController, DeliveryHealthController],
+  controllers: [DeviceController, DeliveryHealthController, OtpEmailController],
   providers: [
     MembershipReceiptWorker,
     DeliveryHealthService,
