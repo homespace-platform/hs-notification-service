@@ -18,7 +18,7 @@ import {
   DeliverySchema,
 } from './delivery.schema';
 import { DeviceController } from './device.controller';
-import { OtpEmailController } from './otp-email.controller';
+import { OtpEmailHandler } from './otp-email.handler';
 import { EmailDeliveryService } from './email-delivery.service';
 import { EMAIL_DELIVERY_MODEL, EmailDeliverySchema, EmailOutbox, MongoEmailOutbox } from './email-outbox';
 import { CoreDocumentClient, DocumentClient } from './core-document.client';
@@ -46,8 +46,9 @@ import { DeliveryHealthService } from './delivery-health.service';
       },
     ]),
   ],
-  controllers: [DeviceController, DeliveryHealthController, OtpEmailController],
+  controllers: [DeviceController, DeliveryHealthController],
   providers: [
+    OtpEmailHandler,
     MembershipReceiptWorker,
     DeliveryHealthService,
     SystemHealthViewGuard,
@@ -59,6 +60,6 @@ import { DeliveryHealthService } from './delivery-health.service';
     { provide: UserEmailDirectory, useClass: CoreUserEmailDirectory },
     { provide: DocumentClient, useClass: CoreDocumentClient },
   ],
-  exports: [NotificationDeliveryService, EmailProvider, EmailDeliveryService],
+  exports: [NotificationDeliveryService, EmailProvider, EmailDeliveryService, OtpEmailHandler],
 })
 export class NotificationDeliveryModule {}

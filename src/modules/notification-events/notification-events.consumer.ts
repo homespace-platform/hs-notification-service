@@ -16,6 +16,7 @@ import {
   type EachMessagePayload,
 } from 'kafkajs';
 import { NotificationService } from '../notification/application/notification.service';
+import { OtpEmailHandler } from '../notification-delivery/otp-email.handler';
 import {
   InvalidNotificationEvent,
   parseNotificationEvent,
@@ -42,6 +43,7 @@ export class NotificationEventsConsumer
   constructor(
     private readonly config: ConfigService,
     private readonly notifications: NotificationService,
+    private readonly otpEmails?: OtpEmailHandler,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -98,6 +100,13 @@ export class NotificationEventsConsumer
     message,
     heartbeat,
   }: EachMessagePayload): Promise<void> {
+    // One-time codes are mailed at once and never stored; see OtpEmailHandler.
+    if (await this.otpEmails?.handle(message.value)) {
+      await this.consumer!.commitOffsets([
+        { topic, partition, offset: (BigInt(message.offset) + 1n).toString() },
+      ]);
+      return;
+    }
     const attempts = this.config.getOrThrow<number>('KAFKA_RETRY_ATTEMPTS');
     const retryDelay = this.config.getOrThrow<number>('KAFKA_RETRY_DELAY_MS');
     if (
